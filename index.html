@@ -3,18 +3,18 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Daily Stride — Daily Execution & Habit Tracker</title>
+  <title>Daily Stride — Islamic Daily Planner & Habit Tracker</title>
   <meta
     name="description"
-    content="A dark-themed, next-gen daily checklist app with custom habits, streaks, interactive calendar, and daily and monthly trackers."
+    content="A dark-themed Islamic daily checklist and habit tracker with daily Quranic verses for Dunya and Akhirah motivation, custom habits, interactive calendar, and monthly consistency tracking."
   />
-  <meta property="og:title" content="Daily Stride — Daily Execution & Habit Tracker" />
+  <meta property="og:title" content="Daily Stride — Islamic Daily Planner & Habit Tracker" />
   <meta
     property="og:description"
-    content="Build discipline with a dark-themed daily checklist, custom recurring habits, streaks, and an interactive monthly calendar."
+    content="Stay disciplined in Deen, gym, and learning with daily Quranic verses, custom checklists, streaks, and an interactive monthly calendar."
   />
   <meta property="og:type" content="website" />
-  <meta name="theme-color" content="#0A0B0E" />
+  <meta name="theme-color" content="#090C0B" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Daily Stride" />
@@ -22,10 +22,17 @@
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <link rel="manifest" href="manifest.webmanifest" />
 
-  <!-- Fontshare: Cabinet Grotesk (display/metrics) + Satoshi (UI/body) -->
+  <!-- Fontshare: Cabinet Grotesk + Satoshi -->
   <link rel="preconnect" href="https://api.fontshare.com" crossorigin />
   <link
     href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@500,700,800&f[]=satoshi@400,500,700&display=swap"
+    rel="stylesheet"
+  />
+  <!-- Google Fonts: Amiri for crisp Quranic Arabic script -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&display=swap"
     rel="stylesheet"
   />
   <!-- Lucide Icons -->
@@ -42,8 +49,11 @@
     <div class="header-inner">
       <div class="brand">
         <span class="brand-mark" aria-hidden="true">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="20 6 9 17 4 12" />
+          <!-- Architectural 8-point geometric star mark -->
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="5" y="5" width="14" height="14" rx="1.5" />
+            <rect x="5" y="5" width="14" height="14" rx="1.5" transform="rotate(45 12 12)" />
+            <polyline points="9.2 12.2 11.2 14.2 15 10.2" stroke-width="2.2" />
           </svg>
         </span>
         <div class="brand-text">
@@ -75,8 +85,31 @@
 
   <main id="main-content" class="app-main" data-mobile-tab="today">
     <div class="workspace-grid">
-      <!-- LEFT COLUMN: Daily Command Center + Active Date Checklist -->
+      <!-- LEFT COLUMN: Daily Ayah + Daily Command Center + Active Date Checklist -->
       <section class="checklist-column" data-tab-panel="today" aria-labelledby="selected-date-heading">
+        <!-- Daily Quranic Motivation Banner -->
+        <article class="card ayah-card" data-testid="card-daily-ayah" aria-label="Daily Quranic reminder">
+          <div class="ayah-top-row">
+            <span class="ayah-theme-badge" id="ayah-theme-label" data-testid="text-ayah-theme">DUNYA & AKHIRAH</span>
+            <button
+              type="button"
+              class="ayah-next-btn"
+              id="btn-next-ayah"
+              data-testid="button-next-ayah"
+              aria-label="Show another Quranic verse"
+            >
+              <span>Next Ayah</span>
+              <i data-lucide="refresh-cw" class="icon-xs" aria-hidden="true"></i>
+            </button>
+          </div>
+          <p class="ayah-arabic" id="ayah-arabic" lang="ar" dir="rtl" data-testid="text-ayah-arabic"></p>
+          <blockquote class="ayah-translation" id="ayah-translation" data-testid="text-ayah-translation"></blockquote>
+          <div class="ayah-footer">
+            <cite class="ayah-ref" id="ayah-ref" data-testid="text-ayah-ref"></cite>
+            <span class="ayah-reflection" id="ayah-reflection"></span>
+          </div>
+        </article>
+
         <!-- Daily Progress Card -->
         <div class="card daily-tracker-card" data-testid="card-daily-tracker">
           <div class="daily-tracker-top">
@@ -115,7 +148,7 @@
                 Today
               </h2>
               <p class="motivation-copy" id="motivation-message" data-testid="text-motivation">
-                Lock in the first win and build momentum.
+                Begin with Bismillah. Lock in your first win.
               </p>
             </div>
 
@@ -147,7 +180,7 @@
           <!-- 7-Day Interactive Momentum Strip -->
           <div class="week-strip-wrap">
             <div class="week-strip-header">
-              <span class="micro-label">7-DAY MOMENTUM</span>
+              <span class="micro-label">7-DAY CONSISTENCY</span>
               <span class="micro-value" id="week-avg-label">0% avg</span>
             </div>
             <div class="week-strip" id="week-momentum-strip" data-testid="strip-week-momentum" role="group" aria-label="Last 7 days quick switcher">
@@ -166,7 +199,7 @@
             </div>
             <div class="mini-stat">
               <span class="mini-stat-label">BEST STREAK</span>
-              <strong class="mini-stat-val text-amber" id="stat-best-streak" data-testid="text-best-streak">0d</strong>
+              <strong class="mini-stat-val text-gold" id="stat-best-streak" data-testid="text-best-streak">0d</strong>
             </div>
           </div>
         </div>
@@ -180,7 +213,7 @@
               id="input-task-title"
               data-testid="input-task-title"
               class="task-input"
-              placeholder="Add custom habit or task (e.g., Gym, Cold Shower, Lab Practice)..."
+              placeholder="Add habit or task (e.g., Fajr in Masjid, Gym, SC-300 Study)..."
               maxlength="80"
               autocomplete="off"
               required
@@ -195,10 +228,10 @@
             <div class="option-group">
               <label for="select-task-category" class="option-label">Category</label>
               <select id="select-task-category" data-testid="select-task-category" class="option-select">
-                <option value="fitness">Gym & Health</option>
-                <option value="focus">Deep Work & Study</option>
+                <option value="ibadah">Deen & Ibadah</option>
+                <option value="fitness">Gym & Strength</option>
+                <option value="focus">Ilm & Deep Work</option>
                 <option value="routine">Discipline & Routine</option>
-                <option value="personal">Personal</option>
               </select>
             </div>
 
@@ -216,7 +249,7 @@
         <!-- Checklist Header + Filters + List -->
         <div class="card checklist-card">
           <div class="checklist-toolbar">
-            <h3 class="section-heading">Execution Checklist</h3>
+            <h3 class="section-heading">Daily Checklist</h3>
             <div class="filter-tabs" role="tablist" aria-label="Filter checklist items">
               <button type="button" class="filter-tab active" data-filter="all" data-testid="filter-all" role="tab" aria-selected="true">All</button>
               <button type="button" class="filter-tab" data-filter="remaining" data-testid="filter-remaining" role="tab" aria-selected="false">Open</button>
@@ -315,7 +348,7 @@
             </div>
             <div class="kpi-box">
               <span class="kpi-label">100% DAYS</span>
-              <strong class="kpi-value text-amber" id="month-perfect-days" data-testid="text-month-perfect">0</strong>
+              <strong class="kpi-value text-gold" id="month-perfect-days" data-testid="text-month-perfect">0</strong>
             </div>
             <div class="kpi-box">
               <span class="kpi-label">CHECK-INS</span>
@@ -366,11 +399,11 @@
       <div class="modal-body">
         <div class="install-callout">
           <div class="install-callout-head">
-            <i data-lucide="smartphone" class="icon-sm text-amber" aria-hidden="true"></i>
-            <strong>Use as a Phone or Desktop App</strong>
+            <i data-lucide="smartphone" class="icon-sm text-gold" aria-hidden="true"></i>
+            <strong>Install on Phone or Desktop</strong>
           </div>
           <p class="modal-desc-sm">
-            On iPhone or Android, open this link in Safari or Chrome and tap Share &rarr; Add to Home Screen for a full-screen app experience.
+            Open your hosted link in Safari or Chrome and tap Share &rarr; Add to Home Screen for a full-screen app experience.
           </p>
           <button type="button" class="btn-primary btn-sm-full" id="btn-install-pwa" hidden>
             <i data-lucide="download" class="icon-sm" aria-hidden="true"></i>

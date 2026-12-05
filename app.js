@@ -1,7 +1,72 @@
 (() => {
   'use strict';
 
-  const STORAGE_KEY = 'daily_stride_state_v2';
+  const STORAGE_KEY = 'daily_stride_state_v3';
+
+  // Curated authentic Quranic verses focused on Dunya & Akhirah balance,
+  // effort, discipline, knowledge, and consistency.
+  const QURAN_VERSES = [
+    {
+      theme: 'DUNYA & AKHIRAH',
+      arabic: 'وَابْتَغِ فِيمَا آتَاكَ اللَّهُ الدَّارَ الْآخِرَةَ وَلَا تَنسَ نَصِيبَكَ مِنَ الدُّنْيَا',
+      translation:
+        '“Seek, through that which Allah has given you, the home of the Hereafter; and do not forget your share of the world.”',
+      ref: 'Surah Al-Qasas 28:77',
+      reflection: 'Excel in both worship and worldly strength.',
+    },
+    {
+      theme: 'EFFORT & DISCIPLINE',
+      arabic: 'وَأَن لَّيْسَ لِلْإِنسَانِ إِلَّا مَا سَعَىٰ',
+      translation: '“And that there is not for man except that for which he strives.”',
+      ref: 'Surah An-Najm 53:39',
+      reflection: 'Every rep, page, and hour of effort counts.',
+    },
+    {
+      theme: 'SEEKING KNOWLEDGE',
+      arabic: 'وَقُل رَّبِّ زِدْنِي عِلْمًا',
+      translation: '“And say: My Lord, increase me in knowledge.”',
+      ref: 'Surah Ta-Ha 20:114',
+      reflection: 'Build beneficial skills for this life and the next.',
+    },
+    {
+      theme: 'BALANCE & BARAKAH',
+      arabic: 'رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ',
+      translation:
+        '“Our Lord, grant us good in this world and good in the Hereafter, and protect us from the punishment of the Fire.”',
+      ref: 'Surah Al-Baqarah 2:201',
+      reflection: 'Anchor every daily goal in purpose.',
+    },
+    {
+      theme: 'SELF-CHANGE',
+      arabic: 'إِنَّ اللَّهَ لَا يُغَيِّرُ مَا بِقَوْمٍ حَتَّىٰ يُغَيِّرُوا مَا بِأَنفُسِهِمْ',
+      translation:
+        '“Indeed, Allah will not change the condition of a people until they change what is in themselves.”',
+      ref: 'Surah Ar-Ra’d 13:11',
+      reflection: 'Discipline starts with today’s checklist.',
+    },
+    {
+      theme: 'MOMENTUM',
+      arabic: 'فَإِذَا فَرَغْتَ فَانصَبْ ۝ وَإِلَىٰ رَبِّكَ فَارْغَب',
+      translation:
+        '“So when you have finished your duties, then stand up for worship, and to your Lord direct your longing.”',
+      ref: 'Surah Ash-Sharh 94:7–8',
+      reflection: 'Move with intention from one duty to the next.',
+    },
+    {
+      theme: 'STRIVING & GUIDANCE',
+      arabic: 'وَالَّذِينَ جَاهَدُوا فِينَا لَنَهْدِيَنَّهُمْ سُبُلَنَا',
+      translation: '“And those who strive for Us — We will surely guide them to Our ways.”',
+      ref: 'Surah Al-Ankabut 29:69',
+      reflection: 'Consistency opens doors you cannot yet see.',
+    },
+    {
+      theme: 'STRENGTH & CAPACITY',
+      arabic: 'لَا يُكَلِّفُ اللَّهُ نَفْسًا إِلَّا وُسْعَهَا',
+      translation: '“Allah does not burden a soul beyond that it can bear.”',
+      ref: 'Surah Al-Baqarah 2:286',
+      reflection: 'You are built to handle what is in front of you.',
+    },
+  ];
 
   // Session state store (use Export/Import JSON in App & Data Controls to back up across sessions)
   const memoryStore = {};
@@ -49,19 +114,19 @@
   }
 
   const CATEGORY_LABELS = {
-    fitness: 'Gym & Health',
-    focus: 'Deep Work',
+    ibadah: 'Deen & Ibadah',
+    fitness: 'Gym & Strength',
+    focus: 'Ilm & Deep Work',
     routine: 'Discipline',
-    personal: 'Personal',
   };
 
   const DEFAULT_HABITS = [
+    { id: 'habit-salah', title: 'Five Daily Prayers on Time', category: 'ibadah' },
     { id: 'habit-gym', title: 'Gym / Strength Training (45 min)', category: 'fitness' },
-    { id: 'habit-water', title: 'Drink 3L of water', category: 'fitness' },
-    { id: 'habit-study', title: '45 min Deep Work / Lab Practice', category: 'focus' },
-    { id: 'habit-steps', title: 'Hit 8,000+ steps', category: 'fitness' },
-    { id: 'habit-read', title: 'Read 15 pages before sleep', category: 'personal' },
-    { id: 'habit-plan', title: 'Set top 3 targets for tomorrow', category: 'routine' },
+    { id: 'habit-quran', title: 'Quran Reading & Reflection (15 min)', category: 'ibadah' },
+    { id: 'habit-study', title: '45 min Focused Learning / Lab Practice', category: 'focus' },
+    { id: 'habit-water', title: 'Drink 3L Water & Hit 8,000 Steps', category: 'fitness' },
+    { id: 'habit-adhkar', title: 'Morning / Evening Adhkar & Plan Tomorrow', category: 'routine' },
   ];
 
   function createSeedState() {
@@ -73,11 +138,18 @@
     const d2 = shiftDateKey(todayKey, -2);
     const d1 = shiftDateKey(todayKey, -1);
 
-    completions[d4] = ['habit-gym', 'habit-water', 'habit-steps'];
-    completions[d3] = ['habit-gym', 'habit-water', 'habit-study', 'habit-steps', 'habit-plan'];
-    completions[d2] = ['habit-gym', 'habit-water', 'habit-study', 'habit-steps', 'habit-read', 'habit-plan'];
-    completions[d1] = ['habit-gym', 'habit-water', 'habit-study', 'habit-plan'];
-    completions[todayKey] = ['habit-water'];
+    completions[d4] = ['habit-salah', 'habit-gym', 'habit-water'];
+    completions[d3] = ['habit-salah', 'habit-gym', 'habit-quran', 'habit-study', 'habit-water'];
+    completions[d2] = [
+      'habit-salah',
+      'habit-gym',
+      'habit-quran',
+      'habit-study',
+      'habit-water',
+      'habit-adhkar',
+    ];
+    completions[d1] = ['habit-salah', 'habit-gym', 'habit-quran', 'habit-study'];
+    completions[todayKey] = ['habit-salah'];
 
     return {
       habits: DEFAULT_HABITS.map((h) => ({ ...h })),
@@ -116,6 +188,7 @@
   let activeFilter = 'all';
   let celebratedDates = new Set();
   let deferredInstallPrompt = null;
+  let ayahOffset = 0;
 
   function saveState() {
     storage.set(STORAGE_KEY, JSON.stringify(state));
@@ -181,20 +254,20 @@
     }
     if (pct === 100) {
       return isToday
-        ? '100% executed. Standard upheld today.'
-        : 'Perfect day logged. Full list completed.';
+        ? 'Alhamdulillah — 100% executed today. Standard upheld.'
+        : 'Alhamdulillah — full checklist completed on this day.';
     }
     if (pct >= 75) {
       return `${total - completed} left to close out a 100% day.`;
     }
     if (pct >= 40) {
-      return 'Past halfway. Keep the pressure on and finish the list.';
+      return 'Strong momentum. Stay steady and finish the list.';
     }
     if (completed > 0) {
-      return 'First rep is logged. Stack the next win.';
+      return 'First step logged. Keep building Dunya and Akhirah wins.';
     }
     return isToday
-      ? 'Zero excuses. Knock out your first item to keep the streak alive.'
+      ? 'Begin with Bismillah. Lock in your first habit to keep the streak alive.'
       : 'Tap any item below to log what you completed on this date.';
   }
 
@@ -208,7 +281,7 @@
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
 
-    const colors = ['#f59e0b', '#fbbf24', '#10b981', '#34d399', '#f4f6f9'];
+    const colors = ['#d4af37', '#e6c65c', '#10b981', '#34d399', '#f3f5f4'];
     const particles = Array.from({ length: 75 }, () => ({
       x: canvas.width * (0.28 + Math.random() * 0.44),
       y: canvas.height * 0.25,
@@ -273,6 +346,19 @@
       if (isActive) btn.setAttribute('aria-current', 'page');
       else btn.removeAttribute('aria-current');
     });
+  }
+
+  function renderDailyAyah() {
+    const dt = parseDateKey(selectedDateKey);
+    const daySeed = Math.floor(dt.getTime() / 86400000);
+    const idx = ((daySeed + ayahOffset) % QURAN_VERSES.length + QURAN_VERSES.length) % QURAN_VERSES.length;
+    const verse = QURAN_VERSES[idx];
+
+    document.getElementById('ayah-theme-label').textContent = verse.theme;
+    document.getElementById('ayah-arabic').textContent = verse.arabic;
+    document.getElementById('ayah-translation').textContent = verse.translation;
+    document.getElementById('ayah-ref').textContent = verse.ref;
+    document.getElementById('ayah-reflection').textContent = verse.reflection;
   }
 
   function renderHeader() {
@@ -393,7 +479,7 @@
         descEl.textContent = 'Add your first daily habit or task above to start tracking.';
       } else if (activeFilter === 'remaining') {
         titleEl.textContent = 'All targets cleared';
-        descEl.textContent = 'Every item on this date is checked off. Strong work.';
+        descEl.textContent = 'Alhamdulillah — every item on this date is completed.';
       } else {
         titleEl.textContent = 'Nothing completed yet';
         descEl.textContent = 'Check off your first item to get on the board.';
@@ -507,7 +593,6 @@
       btn.addEventListener('click', () => {
         selectedDateKey = key;
         renderAll();
-        // On mobile app view, tapping a date smoothly takes you to that day's checklist
         if (window.innerWidth <= 768) {
           setMobileTab('today');
         }
@@ -605,6 +690,7 @@
 
   function renderAll() {
     renderHeader();
+    renderDailyAyah();
     renderDailyTracker();
     renderChecklist();
     renderCalendar();
@@ -628,7 +714,7 @@
     if (!wasDone && pct === 100 && total > 0 && !celebratedDates.has(selectedDateKey)) {
       celebratedDates.add(selectedDateKey);
       launchConfetti();
-      showToast('100% executed. Perfect day locked in.');
+      showToast('Alhamdulillah — 100% executed today.');
     }
   }
 
@@ -660,6 +746,12 @@
   }
 
   function bindEvents() {
+    // Next Quranic Ayah button
+    document.getElementById('btn-next-ayah').addEventListener('click', () => {
+      ayahOffset += 1;
+      renderDailyAyah();
+    });
+
     const form = document.getElementById('add-task-form');
     const titleInput = document.getElementById('input-task-title');
     const catSelect = document.getElementById('select-task-category');
