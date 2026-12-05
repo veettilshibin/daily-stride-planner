@@ -3,24 +3,14 @@
 
   const STORAGE_KEY = 'daily_stride_state_v2';
 
-  // Safe storage wrapper: uses localStorage on published sites / localhost / GitHub Pages,
-  // and falls back to in-memory storage in sandboxed preview iframes.
+  // Session state store (use Export/Import JSON in App & Data Controls to back up across sessions)
   const memoryStore = {};
   const storage = {
     get(key) {
-      try {
-        return window.localStorage.getItem(key);
-      } catch {
-        return memoryStore[key] ?? null;
-      }
+      return memoryStore[key] ?? null;
     },
     set(key, val) {
       memoryStore[key] = val;
-      try {
-        window.localStorage.setItem(key, val);
-      } catch {
-        // In-memory fallback active
-      }
     },
   };
 
