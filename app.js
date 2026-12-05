@@ -186,6 +186,7 @@
   let calendarYear = new Date().getFullYear();
   let calendarMonth = new Date().getMonth();
   let activeFilter = 'all';
+  let selectedTodoPriority = 'normal';
   let celebratedDates = new Set();
   let deferredInstallPrompt = null;
   let ayahOffset = 0;
@@ -455,10 +456,98 @@
     renderWeekStrip();
   }
 
+  function renderTodos() {
+    const listEl = document.getElementById('todo-items');
+    const emptyEl = document.getElementById('todo-empty');
+    const subcopyEl = document.getElementById('todo-date-subcopy');
+    const countPill = document.getElementById('todo-count-pill');
+    const hintEl = document.getElementById('todo-target-date-hint');
+
+    const todos = (state.oneOffTasks[selectedDateKey] || []).map((t) => ({ ...t, scope: 'once' }));
+    const doneSet = getCompletedSet(selectedDateKey);
+    const doneCount = todos.filter((t) => doneSet.has(t.id)).length;
+
+    subcopyEl.textContent =
+      selectedDateKey === todayKey
+        ? 'One-time tasks planned for today'
+        : `Tasks logged for ${formatLongDate(selectedDateKey)}`;
+    hintEl.textContent =
+      selectedDateKey === todayKey ? 'Saved to Today' : `Saved to ${selectedDateKey}`;
+    countPill.textContent = `${doneCount}/${todos.length}`;
+
+    listEl.innerHTML = '';
+
+    if (todos.length === 0) {
+      emptyEl.hidden = false;
+      return;
+    }
+
+    emptyEl.hidden = true;
+
+    // Show high-priority incomplete items first, then normal, then completed
+    const sorted = [...todos].sort((a, b) => {
+      const aDone = doneSet.has(a.id) ? 1 : 0;
+      const bDone = doneSet.has(b.id) ? 1 : 0;
+      if (aDone !== bDone) return aDone - bDone;
+      const aHigh = a.priority === 'high' ? 0 : 1;
+      const bHigh = b.priority === 'high' ? 0 : 1;
+      return aHigh - bHigh;
+    });
+
+    for (const item of sorted) {
+      const isDone = doneSet.has(item.id);
+      const li = document.createElement('li');
+      li.className = `checklist-item${isDone ? ' completed' : ''}`;
+      li.dataset.testid = `todo-item-${item.id}`;
+
+      const toggleBtn = document.createElement('button');
+      toggleBtn.type = 'button';
+      toggleBtn.className = 'check-toggle-btn';
+      toggleBtn.dataset.testid = `toggle-todo-${item.id}`;
+      toggleBtn.setAttribute('aria-pressed', String(isDone));
+      toggleBtn.setAttribute('aria-label', `${isDone ? 'Uncheck' : 'Complete'} ${item.title}`);
+      toggleBtn.innerHTML =
+        '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+      toggleBtn.addEventListener('click', () => toggleItemCompletion(item.id));
+
+      const body = document.createElement('div');
+      body.className = 'item-body';
+      body.addEventListener('click', () => toggleItemCompletion(item.id));
+
+      const title = document.createElement('div');
+      title.className = 'item-title';
+      title.textContent = item.title;
+
+      const meta = document.createElement('div');
+      meta.className = 'item-meta';
+
+      const prioBadge = document.createElement('span');
+      const isHigh = item.priority === 'high';
+      prioBadge.className = isHigh ? 'priority-badge-high' : 'priority-badge-normal';
+      prioBadge.textContent = isHigh ? 'High Priority' : 'To-Do';
+
+      meta.append(prioBadge);
+      body.append(title, meta);
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'item-delete-btn';
+      delBtn.dataset.testid = `delete-todo-${item.id}`;
+      delBtn.setAttribute('aria-label', `Remove ${item.title}`);
+      delBtn.title = 'Remove to-do';
+      delBtn.innerHTML =
+        '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>';
+      delBtn.addEventListener('click', () => deleteItem(item));
+
+      li.append(toggleBtn, body, delBtn);
+      listEl.appendChild(li);
+    }
+  }
+
   function renderChecklist() {
     const listEl = document.getElementById('checklist-items');
     const emptyEl = document.getElementById('checklist-empty');
-    const items = getItemsForDate(selectedDateKey);
+    const items = state.habits.map((h) => ({ ...h, scope: 'daily' }));
     const doneSet = getCompletedSet(selectedDateKey);
 
     const filtered = items.filter((item) => {
@@ -475,14 +564,14 @@
       const titleEl = document.getElementById('empty-state-title');
       const descEl = document.getElementById('empty-state-desc');
       if (items.length === 0) {
-        titleEl.textContent = 'Your checklist is empty';
-        descEl.textContent = 'Add your first daily habit or task above to start tracking.';
+        titleEl.textContent = 'No daily habits yet';
+        descEl.textContent = 'Click + Habit above to add a recurring daily habit.';
       } else if (activeFilter === 'remaining') {
-        titleEl.textContent = 'All targets cleared';
-        descEl.textContent = 'Alhamdulillah — every item on this date is completed.';
+        titleEl.textContent = 'All daily habits cleared';
+        descEl.textContent = 'Alhamdulillah — every recurring habit on this date is completed.';
       } else {
         titleEl.textContent = 'Nothing completed yet';
-        descEl.textContent = 'Check off your first item to get on the board.';
+        descEl.textContent = 'Check off your first habit to get on the board.';
       }
       return;
     }
@@ -520,11 +609,7 @@
       catBadge.className = `cat-badge cat-${item.category}`;
       catBadge.textContent = CATEGORY_LABELS[item.category] || 'Discipline';
 
-      const scopeTag = document.createElement('span');
-      scopeTag.className = 'scope-tag';
-      scopeTag.textContent = item.scope === 'daily' ? 'Daily habit' : 'One-time';
-
-      meta.append(catBadge, scopeTag);
+      meta.append(catBadge);
       body.append(title, meta);
 
       const delBtn = document.createElement('button');
@@ -532,7 +617,7 @@
       delBtn.className = 'item-delete-btn';
       delBtn.dataset.testid = `delete-item-${item.id}`;
       delBtn.setAttribute('aria-label', `Remove ${item.title}`);
-      delBtn.title = item.scope === 'daily' ? 'Remove daily habit' : 'Remove task';
+      delBtn.title = 'Remove daily habit';
       delBtn.innerHTML =
         '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>';
       delBtn.addEventListener('click', () => deleteItem(item));
@@ -692,6 +777,7 @@
     renderHeader();
     renderDailyAyah();
     renderDailyTracker();
+    renderTodos();
     renderChecklist();
     renderCalendar();
     renderMonthlyTracker();
@@ -718,19 +804,23 @@
     }
   }
 
-  function addCustomItem(title, category, scope) {
-    const id = `${scope}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    if (scope === 'daily') {
-      state.habits.push({ id, title, category });
-    } else {
-      if (!state.oneOffTasks[selectedDateKey]) {
-        state.oneOffTasks[selectedDateKey] = [];
-      }
-      state.oneOffTasks[selectedDateKey].push({ id, title, category });
+  function addCustomTodo(title, priority) {
+    const id = `todo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    if (!state.oneOffTasks[selectedDateKey]) {
+      state.oneOffTasks[selectedDateKey] = [];
     }
+    state.oneOffTasks[selectedDateKey].push({ id, title, priority });
     saveState();
     renderAll();
-    showToast(scope === 'daily' ? `Added daily habit: ${title}` : `Added task for ${selectedDateKey}`);
+    showToast(`Added to-do: ${title}`);
+  }
+
+  function addDailyHabit(title, category) {
+    const id = `daily-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    state.habits.push({ id, title, category });
+    saveState();
+    renderAll();
+    showToast(`Added daily habit: ${title}`);
   }
 
   function deleteItem(item) {
@@ -752,30 +842,76 @@
       renderDailyAyah();
     });
 
-    const form = document.getElementById('add-task-form');
-    const titleInput = document.getElementById('input-task-title');
-    const catSelect = document.getElementById('select-task-category');
-    const scopeSelect = document.getElementById('select-task-scope');
-    const errorEl = document.getElementById('add-task-error');
+    // Dedicated Custom To-Do form
+    const todoForm = document.getElementById('add-todo-form');
+    const todoInput = document.getElementById('input-todo-title');
+    const todoError = document.getElementById('add-todo-error');
 
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const cleaned = titleInput.value.trim();
-      if (!cleaned) {
-        errorEl.textContent = 'Enter a habit or task name before adding.';
-        errorEl.hidden = false;
-        titleInput.focus();
-        return;
-      }
-      errorEl.hidden = true;
-      addCustomItem(cleaned, catSelect.value, scopeSelect.value);
-      titleInput.value = '';
-      titleInput.focus();
+    document.querySelectorAll('.priority-chip').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        selectedTodoPriority = chip.dataset.priority;
+        document.querySelectorAll('.priority-chip').forEach((c) => {
+          const active = c === chip;
+          c.classList.toggle('active', active);
+          c.setAttribute('aria-pressed', String(active));
+        });
+      });
     });
 
-    titleInput.addEventListener('input', () => {
-      if (!errorEl.hidden && titleInput.value.trim()) {
-        errorEl.hidden = true;
+    todoForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const cleaned = todoInput.value.trim();
+      if (!cleaned) {
+        todoError.textContent = 'Enter a to-do item before adding.';
+        todoError.hidden = false;
+        todoInput.focus();
+        return;
+      }
+      todoError.hidden = true;
+      addCustomTodo(cleaned, selectedTodoPriority);
+      todoInput.value = '';
+      todoInput.focus();
+    });
+
+    todoInput.addEventListener('input', () => {
+      if (!todoError.hidden && todoInput.value.trim()) {
+        todoError.hidden = true;
+      }
+    });
+
+    // Collapsible Daily Habit form
+    const toggleHabitBtn = document.getElementById('btn-toggle-habit-form');
+    const habitForm = document.getElementById('add-habit-form');
+    const habitInput = document.getElementById('input-habit-title');
+    const habitCat = document.getElementById('select-habit-category');
+    const habitError = document.getElementById('add-habit-error');
+
+    toggleHabitBtn.addEventListener('click', () => {
+      const opening = habitForm.hidden;
+      habitForm.hidden = !opening;
+      toggleHabitBtn.setAttribute('aria-expanded', String(opening));
+      if (opening) habitInput.focus();
+    });
+
+    habitForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const cleaned = habitInput.value.trim();
+      if (!cleaned) {
+        habitError.textContent = 'Enter a daily habit name before saving.';
+        habitError.hidden = false;
+        habitInput.focus();
+        return;
+      }
+      habitError.hidden = true;
+      addDailyHabit(cleaned, habitCat.value);
+      habitInput.value = '';
+      habitForm.hidden = true;
+      toggleHabitBtn.setAttribute('aria-expanded', 'false');
+    });
+
+    habitInput.addEventListener('input', () => {
+      if (!habitError.hidden && habitInput.value.trim()) {
+        habitError.hidden = true;
       }
     });
 

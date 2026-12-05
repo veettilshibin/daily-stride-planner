@@ -204,58 +204,113 @@
           </div>
         </div>
 
-        <!-- Quick Add Custom Habit / Task -->
-        <form class="card add-task-card" id="add-task-form" data-testid="form-add-task" novalidate>
-          <div class="add-task-row">
-            <label for="input-task-title" class="sr-only">New checklist item</label>
-            <input
-              type="text"
-              id="input-task-title"
-              data-testid="input-task-title"
-              class="task-input"
-              placeholder="Add habit or task (e.g., Fajr in Masjid, Gym, SC-300 Study)..."
-              maxlength="80"
-              autocomplete="off"
-              required
-            />
-            <button type="submit" class="btn-primary" data-testid="button-add-task">
-              <i data-lucide="plus" class="icon-sm" aria-hidden="true"></i>
-              <span>Add</span>
-            </button>
-          </div>
-
-          <div class="add-task-options">
-            <div class="option-group">
-              <label for="select-task-category" class="option-label">Category</label>
-              <select id="select-task-category" data-testid="select-task-category" class="option-select">
-                <option value="ibadah">Deen & Ibadah</option>
-                <option value="fitness">Gym & Strength</option>
-                <option value="focus">Ilm & Deep Work</option>
-                <option value="routine">Discipline & Routine</option>
-              </select>
-            </div>
-
-            <div class="option-group">
-              <label for="select-task-scope" class="option-label">Schedule</label>
-              <select id="select-task-scope" data-testid="select-task-scope" class="option-select">
-                <option value="daily">Every day (Daily habit)</option>
-                <option value="once">Selected date only</option>
-              </select>
-            </div>
-          </div>
-          <p class="form-error" id="add-task-error" role="alert" hidden></p>
-        </form>
-
-        <!-- Checklist Header + Filters + List -->
-        <div class="card checklist-card">
+        <!-- Dedicated Custom To-Do List Card -->
+        <div class="card todo-card" data-testid="card-custom-todos">
           <div class="checklist-toolbar">
-            <h3 class="section-heading">Daily Checklist</h3>
-            <div class="filter-tabs" role="tablist" aria-label="Filter checklist items">
-              <button type="button" class="filter-tab active" data-filter="all" data-testid="filter-all" role="tab" aria-selected="true">All</button>
-              <button type="button" class="filter-tab" data-filter="remaining" data-testid="filter-remaining" role="tab" aria-selected="false">Open</button>
-              <button type="button" class="filter-tab" data-filter="completed" data-testid="filter-completed" role="tab" aria-selected="false">Done</button>
+            <div>
+              <h3 class="section-heading">My Custom To-Do List</h3>
+              <p class="card-subcopy" id="todo-date-subcopy">Tasks planned for today</p>
+            </div>
+            <span class="count-pill" id="todo-count-pill" data-testid="text-todo-count">0/0</span>
+          </div>
+
+          <form class="inline-add-form" id="add-todo-form" data-testid="form-add-todo" novalidate>
+            <div class="add-task-row">
+              <label for="input-todo-title" class="sr-only">Add a custom to-do item</label>
+              <input
+                type="text"
+                id="input-todo-title"
+                data-testid="input-todo-title"
+                class="task-input"
+                placeholder="Add a custom to-do (e.g., Pay bills, Meal prep, Lab ticket)..."
+                maxlength="90"
+                autocomplete="off"
+                required
+              />
+              <button type="submit" class="btn-primary" data-testid="button-add-todo">
+                <i data-lucide="plus" class="icon-sm" aria-hidden="true"></i>
+                <span>Add To-Do</span>
+              </button>
+            </div>
+
+            <div class="todo-options-row">
+              <div class="priority-group" role="group" aria-label="To-do priority">
+                <span class="option-label">Priority</span>
+                <button type="button" class="priority-chip active" data-priority="normal" data-testid="priority-normal" aria-pressed="true">Normal</button>
+                <button type="button" class="priority-chip" data-priority="high" data-testid="priority-high" aria-pressed="false">High</button>
+              </div>
+              <span class="micro-hint" id="todo-target-date-hint">Saved to selected date</span>
+            </div>
+            <p class="form-error" id="add-todo-error" role="alert" hidden></p>
+          </form>
+
+          <ul class="checklist-list" id="todo-items" data-testid="list-todos" role="list">
+            <!-- Rendered by app.js -->
+          </ul>
+
+          <div class="empty-state empty-state-compact" id="todo-empty" hidden>
+            <p id="todo-empty-desc">No custom to-dos for this date yet. Add one above to plan your day.</p>
+          </div>
+        </div>
+
+        <!-- Daily Habits Card -->
+        <div class="card checklist-card" data-testid="card-daily-habits">
+          <div class="checklist-toolbar">
+            <div>
+              <h3 class="section-heading">Daily Habits</h3>
+              <p class="card-subcopy">Repeats every day</p>
+            </div>
+            <div class="toolbar-right">
+              <div class="filter-tabs" role="tablist" aria-label="Filter daily habits">
+                <button type="button" class="filter-tab active" data-filter="all" data-testid="filter-all" role="tab" aria-selected="true">All</button>
+                <button type="button" class="filter-tab" data-filter="remaining" data-testid="filter-remaining" role="tab" aria-selected="false">Open</button>
+                <button type="button" class="filter-tab" data-filter="completed" data-testid="filter-completed" role="tab" aria-selected="false">Done</button>
+              </div>
+              <button
+                type="button"
+                class="btn-ghost-sm"
+                id="btn-toggle-habit-form"
+                data-testid="button-toggle-habit-form"
+                aria-expanded="false"
+                aria-controls="add-habit-form"
+              >
+                + Habit
+              </button>
             </div>
           </div>
+
+          <!-- Collapsible Quick Add Daily Habit Form -->
+          <form class="inline-add-form habit-add-drawer" id="add-habit-form" data-testid="form-add-habit" novalidate hidden>
+            <div class="add-task-row">
+              <label for="input-habit-title" class="sr-only">New daily habit</label>
+              <input
+                type="text"
+                id="input-habit-title"
+                data-testid="input-habit-title"
+                class="task-input"
+                placeholder="New daily habit (e.g., Fajr in Masjid, Cold Shower)..."
+                maxlength="80"
+                autocomplete="off"
+                required
+              />
+              <button type="submit" class="btn-primary" data-testid="button-add-habit">
+                <i data-lucide="plus" class="icon-sm" aria-hidden="true"></i>
+                <span>Save</span>
+              </button>
+            </div>
+            <div class="add-task-options">
+              <div class="option-group">
+                <label for="select-habit-category" class="option-label">Category</label>
+                <select id="select-habit-category" data-testid="select-habit-category" class="option-select">
+                  <option value="ibadah">Deen & Ibadah</option>
+                  <option value="fitness">Gym & Strength</option>
+                  <option value="focus">Ilm & Deep Work</option>
+                  <option value="routine">Discipline & Routine</option>
+                </select>
+              </div>
+            </div>
+            <p class="form-error" id="add-habit-error" role="alert" hidden></p>
+          </form>
 
           <ul class="checklist-list" id="checklist-items" data-testid="list-checklist" role="list">
             <!-- Rendered by app.js -->
@@ -265,8 +320,8 @@
             <div class="empty-state-icon">
               <i data-lucide="shield-check" class="icon-lg" aria-hidden="true"></i>
             </div>
-            <h4 id="empty-state-title">No items here</h4>
-            <p id="empty-state-desc">Add a daily habit or task above to start tracking this day.</p>
+            <h4 id="empty-state-title">No habits here</h4>
+            <p id="empty-state-desc">Click + Habit above to add a recurring daily habit.</p>
           </div>
         </div>
       </section>

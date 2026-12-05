@@ -150,6 +150,10 @@ ul[role='list'] {
   border-radius: var(--radius-sm);
 }
 
+[hidden] {
+  display: none !important;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
@@ -732,13 +736,117 @@ ul[role='list'] {
 }
 
 /* ==========================================================================
-   Quick Add Task Form
+   Custom To-Do Card & Inline Forms
    ========================================================================== */
 
-.add-task-card {
+.todo-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  border-color: var(--color-border-strong);
+}
+
+.card-subcopy {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  margin-top: 2px;
+}
+
+.count-pill {
+  font-size: var(--text-xs);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  background-color: var(--color-surface-offset);
+  color: var(--color-gold-bright);
+  border: 1px solid var(--color-border-strong);
+}
+
+.inline-add-form {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+}
+
+.habit-add-drawer {
+  padding: var(--space-3);
+  border-radius: var(--radius-lg);
+  background-color: var(--color-surface-2);
+  border: 1px solid var(--color-border-neutral);
+}
+
+.habit-add-drawer[hidden] {
+  display: none;
+}
+
+.todo-options-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.priority-group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.priority-chip {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--color-border-neutral);
+  background-color: var(--color-surface-2);
+  color: var(--color-text-muted);
+}
+
+.priority-chip:hover {
+  color: var(--color-text);
+  border-color: var(--color-border-strong);
+}
+
+.priority-chip.active {
+  background-color: var(--color-gold-soft);
+  border-color: var(--color-gold);
+  color: var(--color-gold-bright);
+}
+
+.priority-badge-high {
+  font-size: var(--text-xs);
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  background-color: rgba(239, 68, 68, 0.16);
+  color: #fca5a5;
+}
+
+.priority-badge-normal {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface-offset);
+  color: var(--color-text-muted);
+}
+
+.micro-hint {
+  font-size: var(--text-xs);
+  color: var(--color-text-faint);
+}
+
+.toolbar-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.empty-state-compact {
+  padding: var(--space-4) var(--space-3);
 }
 
 .add-task-row {
