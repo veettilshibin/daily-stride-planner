@@ -1,0 +1,878 @@
+(() => {
+  'use strict';
+
+  const STORAGE_KEY = 'daily_stride_state_v2';
+
+  // Safe storage wrapper: uses localStorage on published sites / localhost / GitHub Pages,
+  // and falls back to in-memory storage in sandboxed preview iframes.
+  const memoryStore = {};
+  const storage = {
+    get(key) {
+      try {
+        return window.localStorage.getItem(key);
+      } catch {
+        return memoryStore[key] ?? null;
+      }
+    },
+    set(key, val) {
+      memoryStore[key] = val;
+      try {
+        window.localStorage.setItem(key, val);
+      } catch {
+        // In-memory fallback active
+      }
+    },
+  };
+
+  function toDateKey(date) {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
+  function parseDateKey(key) {
+    const [y, m, d] = key.split('-').map(Number);
+    return new Date(y, m - 1, d);
+  }
+
+  function shiftDateKey(key, deltaDays) {
+    const dt = parseDateKey(key);
+    dt.setDate(dt.getDate() + deltaDays);
+    return toDateKey(dt);
+  }
+
+  function formatLongDate(key) {
+    const dt = parseDateKey(key);
+    return dt.toLocaleDateString(undefined, {
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+    });
+  }
+
+  function formatMonthYear(year, monthIndex) {
+    return new Date(year, monthIndex, 1).toLocaleDateString(undefined, {
+      month: 'long',
+      year: 'numeric',
+    });
+  }
+
+  const CATEGORY_LABELS = {
+    fitness: 'Gym & Health',
+    focus: 'Deep Work',
+    routine: 'Discipline',
+    personal: 'Personal',
+  };
+
+  const DEFAULT_HABITS = [
+    { id: 'habit-gym', title: 'Gym / Strength Training (45 min)', category: 'fitness' },
+    { id: 'habit-water', title: 'Drink 3L of water', category: 'fitness' },
+    { id: 'habit-study', title: '45 min Deep Work / Lab Practice', category: 'focus' },
+    { id: 'habit-steps', title: 'Hit 8,000+ steps', category: 'fitness' },
+    { id: 'habit-read', title: 'Read 15 pages before sleep', category: 'personal' },
+    { id: 'habit-plan', title: 'Set top 3 targets for tomorrow', category: 'routine' },
+  ];
+
+  function createSeedState() {
+    const todayKey = toDateKey(new Date());
+    const completions = {};
+
+    const d4 = shiftDateKey(todayKey, -4);
+    const d3 = shiftDateKey(todayKey, -3);
+    const d2 = shiftDateKey(todayKey, -2);
+    const d1 = shiftDateKey(todayKey, -1);
+
+    completions[d4] = ['habit-gym', 'habit-water', 'habit-steps'];
+    completions[d3] = ['habit-gym', 'habit-water', 'habit-study', 'habit-steps', 'habit-plan'];
+    completions[d2] = ['habit-gym', 'habit-water', 'habit-study', 'habit-steps', 'habit-read', 'habit-plan'];
+    completions[d1] = ['habit-gym', 'habit-water', 'habit-study', 'habit-plan'];
+    completions[todayKey] = ['habit-water'];
+
+    return {
+      habits: DEFAULT_HABITS.map((h) => ({ ...h })),
+      oneOffTasks: {},
+      completions,
+    };
+  }
+
+  function loadState() {
+    const raw = storage.get(STORAGE_KEY);
+    if (!raw) {
+      const seeded = createSeedState();
+      storage.set(STORAGE_KEY, JSON.stringify(seeded));
+      return seeded;
+    }
+    try {
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed.habits) || typeof parsed.completions !== 'object') {
+        return createSeedState();
+      }
+      return {
+        habits: parsed.habits,
+        oneOffTasks: parsed.oneOffTasks || {},
+        completions: parsed.completions || {},
+      };
+    } catch {
+      return createSeedState();
+    }
+  }
+
+  let state = loadState();
+  const todayKey = toDateKey(new Date());
+  let selectedDateKey = todayKey;
+  let calendarYear = new Date().getFullYear();
+  let calendarMonth = new Date().getMonth();
+  let activeFilter = 'all';
+  let celebratedDates = new Set();
+  let deferredInstallPrompt = null;
+
+  function saveState() {
+    storage.set(STORAGE_KEY, JSON.stringify(state));
+  }
+
+  function getItemsForDate(dateKey) {
+    const recurring = state.habits.map((h) => ({ ...h, scope: 'daily' }));
+    const specific = (state.oneOffTasks[dateKey] || []).map((t) => ({ ...t, scope: 'once' }));
+    return [...recurring, ...specific];
+  }
+
+  function getCompletedSet(dateKey) {
+    return new Set(state.completions[dateKey] || []);
+  }
+
+  function getDayProgress(dateKey) {
+    const items = getItemsForDate(dateKey);
+    const doneSet = getCompletedSet(dateKey);
+    const validIds = new Set(items.map((i) => i.id));
+    let completed = 0;
+    for (const id of doneSet) {
+      if (validIds.has(id)) completed += 1;
+    }
+    const total = items.length;
+    const pct = total === 0 ? 0 : Math.round((completed / total) * 100);
+    return { completed, total, pct };
+  }
+
+  function computeStreaks() {
+    let current = 0;
+    let cursor = todayKey;
+    if (getDayProgress(cursor).completed === 0) {
+      cursor = shiftDateKey(cursor, -1);
+    }
+    while (getDayProgress(cursor).completed > 0) {
+      current += 1;
+      cursor = shiftDateKey(cursor, -1);
+      if (current > 3650) break;
+    }
+
+    const activeDates = Object.keys(state.completions)
+      .filter((dk) => getDayProgress(dk).completed > 0)
+      .sort();
+
+    let best = current;
+    let run = 0;
+    let prev = null;
+    for (const dk of activeDates) {
+      if (prev && shiftDateKey(prev, 1) === dk) {
+        run += 1;
+      } else {
+        run = 1;
+      }
+      if (run > best) best = run;
+      prev = dk;
+    }
+    return { current, best };
+  }
+
+  function getMotivationMessage(pct, completed, total, isToday) {
+    if (total === 0) {
+      return 'Add your first habit below to start tracking.';
+    }
+    if (pct === 100) {
+      return isToday
+        ? '100% executed. Standard upheld today.'
+        : 'Perfect day logged. Full list completed.';
+    }
+    if (pct >= 75) {
+      return `${total - completed} left to close out a 100% day.`;
+    }
+    if (pct >= 40) {
+      return 'Past halfway. Keep the pressure on and finish the list.';
+    }
+    if (completed > 0) {
+      return 'First rep is logged. Stack the next win.';
+    }
+    return isToday
+      ? 'Zero excuses. Knock out your first item to keep the streak alive.'
+      : 'Tap any item below to log what you completed on this date.';
+  }
+
+  function launchConfetti() {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const canvas = document.getElementById('confetti-canvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+
+    const colors = ['#f59e0b', '#fbbf24', '#10b981', '#34d399', '#f4f6f9'];
+    const particles = Array.from({ length: 75 }, () => ({
+      x: canvas.width * (0.28 + Math.random() * 0.44),
+      y: canvas.height * 0.25,
+      vx: (Math.random() - 0.5) * 12,
+      vy: -Math.random() * 9 - 3,
+      size: 5 + Math.random() * 5,
+      color: colors[Math.floor(Math.random() * colors.length)],
+      rotation: Math.random() * Math.PI * 2,
+      vr: (Math.random() - 0.5) * 0.28,
+      life: 1,
+    }));
+
+    let frame = 0;
+    function tick() {
+      frame += 1;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      let alive = false;
+      for (const p of particles) {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.28;
+        p.rotation += p.vr;
+        p.life -= 0.015;
+        if (p.life > 0) {
+          alive = true;
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, p.life);
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rotation);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+          ctx.restore();
+        }
+      }
+      if (alive && frame < 120) {
+        requestAnimationFrame(tick);
+      } else {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+      }
+    }
+    requestAnimationFrame(tick);
+  }
+
+  let toastTimer = null;
+  function showToast(message) {
+    const el = document.getElementById('app-toast');
+    if (!el) return;
+    el.textContent = message;
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      el.hidden = true;
+    }, 2600);
+  }
+
+  function setMobileTab(tabName) {
+    const main = document.getElementById('main-content');
+    main.setAttribute('data-mobile-tab', tabName);
+    document.querySelectorAll('.dock-btn').forEach((btn) => {
+      const isActive = btn.dataset.mobileNav === tabName;
+      btn.classList.toggle('active', isActive);
+      if (isActive) btn.setAttribute('aria-current', 'page');
+      else btn.removeAttribute('aria-current');
+    });
+  }
+
+  function renderHeader() {
+    document.getElementById('header-today-label').textContent = formatLongDate(todayKey);
+    const { current, best } = computeStreaks();
+    document.getElementById('header-streak-count').textContent = String(current);
+    document.getElementById('stat-best-streak').textContent = `${best}d`;
+  }
+
+  function renderWeekStrip() {
+    const strip = document.getElementById('week-momentum-strip');
+    strip.innerHTML = '';
+
+    let pctTotal = 0;
+    for (let offset = -6; offset <= 0; offset += 1) {
+      const dk = shiftDateKey(todayKey, offset);
+      const dt = parseDateKey(dk);
+      const { pct } = getDayProgress(dk);
+      pctTotal += pct;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `week-day-btn${dk === selectedDateKey ? ' is-selected' : ''}`;
+      btn.dataset.testid = `week-day-${dk}`;
+      btn.setAttribute('aria-label', `${formatLongDate(dk)}: ${pct}% completed`);
+
+      const dayName = document.createElement('span');
+      dayName.className = 'week-day-name';
+      dayName.textContent = dt.toLocaleDateString(undefined, { weekday: 'short' }).slice(0, 2).toUpperCase();
+
+      const barShell = document.createElement('div');
+      barShell.className = 'week-bar-shell';
+      const barInner = document.createElement('div');
+      barInner.className = `week-bar-inner${pct === 100 ? ' is-perfect' : ''}`;
+      barInner.style.height = `${Math.max(pct, pct > 0 ? 14 : 0)}%`;
+      barShell.appendChild(barInner);
+
+      const num = document.createElement('span');
+      num.className = 'week-day-num';
+      num.textContent = String(dt.getDate());
+
+      btn.append(dayName, barShell, num);
+      btn.addEventListener('click', () => {
+        selectedDateKey = dk;
+        calendarYear = dt.getFullYear();
+        calendarMonth = dt.getMonth();
+        renderAll();
+      });
+
+      strip.appendChild(btn);
+    }
+
+    document.getElementById('week-avg-label').textContent = `${Math.round(pctTotal / 7)}% avg`;
+  }
+
+  function renderDailyTracker() {
+    const isToday = selectedDateKey === todayKey;
+    const isYesterday = selectedDateKey === shiftDateKey(todayKey, -1);
+    const isTomorrow = selectedDateKey === shiftDateKey(todayKey, 1);
+
+    const badge = document.getElementById('selected-date-badge');
+    if (isToday) badge.textContent = 'TODAY';
+    else if (isYesterday) badge.textContent = 'YESTERDAY';
+    else if (isTomorrow) badge.textContent = 'TOMORROW';
+    else badge.textContent = selectedDateKey;
+
+    document.getElementById('btn-jump-today').hidden = isToday;
+    document.getElementById('selected-date-heading').textContent = formatLongDate(selectedDateKey);
+
+    const { completed, total, pct } = getDayProgress(selectedDateKey);
+    document.getElementById('motivation-message').textContent = getMotivationMessage(
+      pct,
+      completed,
+      total,
+      isToday,
+    );
+
+    const ring = document.getElementById('daily-ring-circle');
+    const circumference = 270.18;
+    const offset = circumference - (pct / 100) * circumference;
+    ring.style.strokeDashoffset = String(offset);
+    ring.classList.toggle('complete', pct === 100 && total > 0);
+
+    document.getElementById('daily-pct-text').textContent = `${pct}%`;
+    document.getElementById('daily-fraction-text').textContent = `${completed}/${total}`;
+
+    const bar = document.getElementById('daily-bar-fill');
+    bar.style.width = `${pct}%`;
+    bar.classList.toggle('complete', pct === 100 && total > 0);
+
+    document.getElementById('stat-day-done').textContent = String(completed);
+    document.getElementById('stat-day-left').textContent = String(Math.max(0, total - completed));
+
+    renderWeekStrip();
+  }
+
+  function renderChecklist() {
+    const listEl = document.getElementById('checklist-items');
+    const emptyEl = document.getElementById('checklist-empty');
+    const items = getItemsForDate(selectedDateKey);
+    const doneSet = getCompletedSet(selectedDateKey);
+
+    const filtered = items.filter((item) => {
+      const isDone = doneSet.has(item.id);
+      if (activeFilter === 'remaining') return !isDone;
+      if (activeFilter === 'completed') return isDone;
+      return true;
+    });
+
+    listEl.innerHTML = '';
+
+    if (filtered.length === 0) {
+      emptyEl.hidden = false;
+      const titleEl = document.getElementById('empty-state-title');
+      const descEl = document.getElementById('empty-state-desc');
+      if (items.length === 0) {
+        titleEl.textContent = 'Your checklist is empty';
+        descEl.textContent = 'Add your first daily habit or task above to start tracking.';
+      } else if (activeFilter === 'remaining') {
+        titleEl.textContent = 'All targets cleared';
+        descEl.textContent = 'Every item on this date is checked off. Strong work.';
+      } else {
+        titleEl.textContent = 'Nothing completed yet';
+        descEl.textContent = 'Check off your first item to get on the board.';
+      }
+      return;
+    }
+
+    emptyEl.hidden = true;
+
+    for (const item of filtered) {
+      const isDone = doneSet.has(item.id);
+      const li = document.createElement('li');
+      li.className = `checklist-item${isDone ? ' completed' : ''}`;
+      li.dataset.testid = `checklist-item-${item.id}`;
+
+      const toggleBtn = document.createElement('button');
+      toggleBtn.type = 'button';
+      toggleBtn.className = 'check-toggle-btn';
+      toggleBtn.dataset.testid = `toggle-item-${item.id}`;
+      toggleBtn.setAttribute('aria-pressed', String(isDone));
+      toggleBtn.setAttribute('aria-label', `${isDone ? 'Uncheck' : 'Complete'} ${item.title}`);
+      toggleBtn.innerHTML =
+        '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+      toggleBtn.addEventListener('click', () => toggleItemCompletion(item.id));
+
+      const body = document.createElement('div');
+      body.className = 'item-body';
+      body.addEventListener('click', () => toggleItemCompletion(item.id));
+
+      const title = document.createElement('div');
+      title.className = 'item-title';
+      title.textContent = item.title;
+
+      const meta = document.createElement('div');
+      meta.className = 'item-meta';
+
+      const catBadge = document.createElement('span');
+      catBadge.className = `cat-badge cat-${item.category}`;
+      catBadge.textContent = CATEGORY_LABELS[item.category] || 'Discipline';
+
+      const scopeTag = document.createElement('span');
+      scopeTag.className = 'scope-tag';
+      scopeTag.textContent = item.scope === 'daily' ? 'Daily habit' : 'One-time';
+
+      meta.append(catBadge, scopeTag);
+      body.append(title, meta);
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'item-delete-btn';
+      delBtn.dataset.testid = `delete-item-${item.id}`;
+      delBtn.setAttribute('aria-label', `Remove ${item.title}`);
+      delBtn.title = item.scope === 'daily' ? 'Remove daily habit' : 'Remove task';
+      delBtn.innerHTML =
+        '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>';
+      delBtn.addEventListener('click', () => deleteItem(item));
+
+      li.append(toggleBtn, body, delBtn);
+      listEl.appendChild(li);
+    }
+  }
+
+  function renderCalendar() {
+    document.getElementById('calendar-month-heading').textContent = formatMonthYear(
+      calendarYear,
+      calendarMonth,
+    );
+
+    const grid = document.getElementById('calendar-grid');
+    grid.innerHTML = '';
+
+    const firstDayOfWeek = new Date(calendarYear, calendarMonth, 1).getDay();
+    const daysInMonth = new Date(calendarYear, calendarMonth + 1, 0).getDate();
+
+    for (let i = 0; i < firstDayOfWeek; i += 1) {
+      const spacer = document.createElement('div');
+      spacer.className = 'cal-day-spacer';
+      spacer.setAttribute('aria-hidden', 'true');
+      grid.appendChild(spacer);
+    }
+
+    for (let day = 1; day <= daysInMonth; day += 1) {
+      const key = toDateKey(new Date(calendarYear, calendarMonth, day));
+      const { completed, total, pct } = getDayProgress(key);
+
+      let level = 0;
+      if (completed > 0 && pct < 50) level = 1;
+      else if (pct >= 50 && pct < 100) level = 2;
+      else if (pct === 100 && total > 0) level = 3;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `cal-day-btn level-${level}`;
+      if (key === todayKey) btn.classList.add('is-today');
+      if (key === selectedDateKey) btn.classList.add('is-selected');
+      btn.dataset.testid = `calendar-day-${key}`;
+      btn.setAttribute(
+        'aria-label',
+        `${formatLongDate(key)}: ${completed} of ${total} completed (${pct}%)`,
+      );
+      btn.setAttribute('aria-pressed', String(key === selectedDateKey));
+
+      const numSpan = document.createElement('span');
+      numSpan.textContent = String(day);
+
+      const dotSpan = document.createElement('span');
+      dotSpan.className = 'cal-day-dot';
+      dotSpan.setAttribute('aria-hidden', 'true');
+
+      btn.append(numSpan, dotSpan);
+      btn.addEventListener('click', () => {
+        selectedDateKey = key;
+        renderAll();
+        // On mobile app view, tapping a date smoothly takes you to that day's checklist
+        if (window.innerWidth <= 768) {
+          setMobileTab('today');
+        }
+      });
+
+      grid.appendChild(btn);
+    }
+  }
+
+  function renderMonthlyTracker() {
+    document.getElementById('monthly-scope-label').textContent = formatMonthYear(
+      calendarYear,
+      calendarMonth,
+    );
+
+    const daysInMonth = new Date(calendarYear, calendarMonth + 1, 0).getDate();
+    const now = new Date();
+    const isCurrentMonth =
+      calendarYear === now.getFullYear() && calendarMonth === now.getMonth();
+    const elapsedDays = isCurrentMonth ? now.getDate() : daysInMonth;
+
+    let pctSum = 0;
+    let perfectDays = 0;
+    let totalCheckIns = 0;
+    const habitCounts = {};
+    for (const h of state.habits) {
+      habitCounts[h.id] = 0;
+    }
+
+    for (let day = 1; day <= daysInMonth; day += 1) {
+      const key = toDateKey(new Date(calendarYear, calendarMonth, day));
+      const { completed, total, pct } = getDayProgress(key);
+      totalCheckIns += completed;
+      if (pct === 100 && total > 0) perfectDays += 1;
+      if (day <= elapsedDays) {
+        pctSum += pct;
+      }
+
+      const doneSet = getCompletedSet(key);
+      for (const h of state.habits) {
+        if (doneSet.has(h.id)) {
+          habitCounts[h.id] += 1;
+        }
+      }
+    }
+
+    const avgPct = elapsedDays > 0 ? Math.round(pctSum / elapsedDays) : 0;
+    document.getElementById('month-avg-pct').textContent = `${avgPct}%`;
+    document.getElementById('month-perfect-days').textContent = String(perfectDays);
+    document.getElementById('month-total-done').textContent = String(totalCheckIns);
+
+    const barsEl = document.getElementById('monthly-habit-bars');
+    barsEl.innerHTML = '';
+
+    if (state.habits.length === 0) {
+      const emptyLi = document.createElement('li');
+      emptyLi.className = 'habit-bar-stat';
+      emptyLi.textContent = 'Add daily habits to see monthly consistency.';
+      barsEl.appendChild(emptyLi);
+      return;
+    }
+
+    for (const habit of state.habits) {
+      const count = habitCounts[habit.id] || 0;
+      const rate = elapsedDays > 0 ? Math.min(100, Math.round((count / elapsedDays) * 100)) : 0;
+
+      const li = document.createElement('li');
+      li.className = 'habit-bar-item';
+
+      const header = document.createElement('div');
+      header.className = 'habit-bar-header';
+
+      const name = document.createElement('span');
+      name.className = 'habit-bar-name';
+      name.textContent = habit.title;
+
+      const stat = document.createElement('span');
+      stat.className = 'habit-bar-stat';
+      stat.textContent = `${count}/${elapsedDays}d · ${rate}%`;
+
+      header.append(name, stat);
+
+      const track = document.createElement('div');
+      track.className = 'habit-bar-track';
+
+      const fill = document.createElement('div');
+      fill.className = 'habit-bar-fill';
+      fill.style.width = `${rate}%`;
+
+      track.appendChild(fill);
+      li.append(header, track);
+      barsEl.appendChild(li);
+    }
+  }
+
+  function renderAll() {
+    renderHeader();
+    renderDailyTracker();
+    renderChecklist();
+    renderCalendar();
+    renderMonthlyTracker();
+  }
+
+  function toggleItemCompletion(itemId) {
+    const current = new Set(state.completions[selectedDateKey] || []);
+    const wasDone = current.has(itemId);
+    if (wasDone) {
+      current.delete(itemId);
+    } else {
+      current.add(itemId);
+    }
+    state.completions[selectedDateKey] = Array.from(current);
+    saveState();
+
+    const { pct, total } = getDayProgress(selectedDateKey);
+    renderAll();
+
+    if (!wasDone && pct === 100 && total > 0 && !celebratedDates.has(selectedDateKey)) {
+      celebratedDates.add(selectedDateKey);
+      launchConfetti();
+      showToast('100% executed. Perfect day locked in.');
+    }
+  }
+
+  function addCustomItem(title, category, scope) {
+    const id = `${scope}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    if (scope === 'daily') {
+      state.habits.push({ id, title, category });
+    } else {
+      if (!state.oneOffTasks[selectedDateKey]) {
+        state.oneOffTasks[selectedDateKey] = [];
+      }
+      state.oneOffTasks[selectedDateKey].push({ id, title, category });
+    }
+    saveState();
+    renderAll();
+    showToast(scope === 'daily' ? `Added daily habit: ${title}` : `Added task for ${selectedDateKey}`);
+  }
+
+  function deleteItem(item) {
+    if (item.scope === 'daily') {
+      state.habits = state.habits.filter((h) => h.id !== item.id);
+    } else {
+      const list = state.oneOffTasks[selectedDateKey] || [];
+      state.oneOffTasks[selectedDateKey] = list.filter((t) => t.id !== item.id);
+    }
+    saveState();
+    renderAll();
+    showToast(`Removed "${item.title}"`);
+  }
+
+  function bindEvents() {
+    const form = document.getElementById('add-task-form');
+    const titleInput = document.getElementById('input-task-title');
+    const catSelect = document.getElementById('select-task-category');
+    const scopeSelect = document.getElementById('select-task-scope');
+    const errorEl = document.getElementById('add-task-error');
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const cleaned = titleInput.value.trim();
+      if (!cleaned) {
+        errorEl.textContent = 'Enter a habit or task name before adding.';
+        errorEl.hidden = false;
+        titleInput.focus();
+        return;
+      }
+      errorEl.hidden = true;
+      addCustomItem(cleaned, catSelect.value, scopeSelect.value);
+      titleInput.value = '';
+      titleInput.focus();
+    });
+
+    titleInput.addEventListener('input', () => {
+      if (!errorEl.hidden && titleInput.value.trim()) {
+        errorEl.hidden = true;
+      }
+    });
+
+    document.getElementById('btn-prev-day').addEventListener('click', () => {
+      selectedDateKey = shiftDateKey(selectedDateKey, -1);
+      const dt = parseDateKey(selectedDateKey);
+      calendarYear = dt.getFullYear();
+      calendarMonth = dt.getMonth();
+      renderAll();
+    });
+
+    document.getElementById('btn-next-day').addEventListener('click', () => {
+      selectedDateKey = shiftDateKey(selectedDateKey, 1);
+      const dt = parseDateKey(selectedDateKey);
+      calendarYear = dt.getFullYear();
+      calendarMonth = dt.getMonth();
+      renderAll();
+    });
+
+    const jumpToday = () => {
+      selectedDateKey = todayKey;
+      const now = new Date();
+      calendarYear = now.getFullYear();
+      calendarMonth = now.getMonth();
+      renderAll();
+    };
+    document.getElementById('btn-jump-today').addEventListener('click', jumpToday);
+    document.getElementById('btn-calendar-today').addEventListener('click', jumpToday);
+
+    document.getElementById('btn-prev-month').addEventListener('click', () => {
+      calendarMonth -= 1;
+      if (calendarMonth < 0) {
+        calendarMonth = 11;
+        calendarYear -= 1;
+      }
+      renderCalendar();
+      renderMonthlyTracker();
+    });
+
+    document.getElementById('btn-next-month').addEventListener('click', () => {
+      calendarMonth += 1;
+      if (calendarMonth > 11) {
+        calendarMonth = 0;
+        calendarYear += 1;
+      }
+      renderCalendar();
+      renderMonthlyTracker();
+    });
+
+    document.querySelectorAll('.filter-tab').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        activeFilter = tab.dataset.filter;
+        document.querySelectorAll('.filter-tab').forEach((t) => {
+          const active = t === tab;
+          t.classList.toggle('active', active);
+          t.setAttribute('aria-selected', String(active));
+        });
+        renderChecklist();
+      });
+    });
+
+    // Mobile app bottom dock navigation
+    document.querySelectorAll('.dock-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        setMobileTab(btn.dataset.mobileNav);
+      });
+    });
+
+    // PWA Install Prompt capture
+    const installBtn = document.getElementById('btn-install-pwa');
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      if (installBtn) installBtn.hidden = false;
+    });
+    if (installBtn) {
+      installBtn.addEventListener('click', async () => {
+        if (!deferredInstallPrompt) return;
+        deferredInstallPrompt.prompt();
+        await deferredInstallPrompt.userChoice;
+        deferredInstallPrompt = null;
+        installBtn.hidden = true;
+      });
+    }
+
+    // Modal controls
+    const modal = document.getElementById('data-modal');
+    const modalFeedback = document.getElementById('modal-feedback');
+    const resetPromptBtn = document.getElementById('btn-reset-prompt');
+    const resetConfirmBar = document.getElementById('reset-confirm-bar');
+
+    const closeModal = () => {
+      modal.hidden = true;
+      resetConfirmBar.hidden = true;
+      resetPromptBtn.hidden = false;
+      modalFeedback.textContent = '';
+    };
+
+    document.getElementById('btn-data-menu').addEventListener('click', () => {
+      modal.hidden = false;
+    });
+    document.getElementById('btn-close-modal').addEventListener('click', closeModal);
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) closeModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !modal.hidden) closeModal();
+    });
+
+    // Export JSON
+    document.getElementById('btn-export-json').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `daily-stride-backup-${todayKey}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      modalFeedback.textContent = 'Backup downloaded.';
+    });
+
+    // Import JSON
+    document.getElementById('input-import-json').addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result));
+          if (!Array.isArray(parsed.habits) || typeof parsed.completions !== 'object') {
+            throw new Error('Invalid format');
+          }
+          state = {
+            habits: parsed.habits,
+            oneOffTasks: parsed.oneOffTasks || {},
+            completions: parsed.completions || {},
+          };
+          saveState();
+          renderAll();
+          modalFeedback.textContent = 'Backup restored successfully.';
+        } catch {
+          modalFeedback.textContent = 'Could not read that file. Use a Daily Stride JSON backup.';
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+
+    // Reset history
+    resetPromptBtn.addEventListener('click', () => {
+      resetPromptBtn.hidden = true;
+      resetConfirmBar.hidden = false;
+    });
+    document.getElementById('btn-reset-cancel').addEventListener('click', () => {
+      resetConfirmBar.hidden = true;
+      resetPromptBtn.hidden = false;
+    });
+    document.getElementById('btn-reset-confirm').addEventListener('click', () => {
+      state = {
+        habits: DEFAULT_HABITS.map((h) => ({ ...h })),
+        oneOffTasks: {},
+        completions: {},
+      };
+      celebratedDates.clear();
+      saveState();
+      renderAll();
+      resetConfirmBar.hidden = true;
+      resetPromptBtn.hidden = false;
+      modalFeedback.textContent = 'History cleared. Ready for a fresh start.';
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    if (window.lucide && typeof window.lucide.createIcons === 'function') {
+      window.lucide.createIcons();
+    }
+    bindEvents();
+    renderAll();
+  });
+})();

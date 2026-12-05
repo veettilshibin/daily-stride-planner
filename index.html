@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Daily Stride — Daily Execution & Habit Tracker</title>
+  <meta
+    name="description"
+    content="A dark-themed, next-gen daily checklist app with custom habits, streaks, interactive calendar, and daily and monthly trackers."
+  />
+  <meta property="og:title" content="Daily Stride — Daily Execution & Habit Tracker" />
+  <meta
+    property="og:description"
+    content="Build discipline with a dark-themed daily checklist, custom recurring habits, streaks, and an interactive monthly calendar."
+  />
+  <meta property="og:type" content="website" />
+  <meta name="theme-color" content="#0A0B0E" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Daily Stride" />
+
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="manifest" href="manifest.webmanifest" />
+
+  <!-- Fontshare: Cabinet Grotesk (display/metrics) + Satoshi (UI/body) -->
+  <link rel="preconnect" href="https://api.fontshare.com" crossorigin />
+  <link
+    href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@500,700,800&f[]=satoshi@400,500,700&display=swap"
+    rel="stylesheet"
+  />
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js" defer></script>
+
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Skip to checklist</a>
+
+  <canvas id="confetti-canvas" class="confetti-canvas" aria-hidden="true"></canvas>
+
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="20 6 9 17 4 12" />
+          </svg>
+        </span>
+        <div class="brand-text">
+          <h1 class="brand-title">DAILY STRIDE</h1>
+          <p class="brand-subtitle" id="header-today-label">Loading date...</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <div class="streak-pill" data-testid="status-streak" title="Consecutive days with completed habits">
+          <i data-lucide="flame" class="icon-sm streak-flame" aria-hidden="true"></i>
+          <span class="streak-count" id="header-streak-count">0</span>
+          <span class="streak-label">DAY STREAK</span>
+        </div>
+
+        <button
+          type="button"
+          class="icon-btn"
+          id="btn-data-menu"
+          data-testid="button-data-menu"
+          aria-label="App settings, install, and backup"
+          title="Backup & App Options"
+        >
+          <i data-lucide="sliders-horizontal" class="icon-md" aria-hidden="true"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" class="app-main" data-mobile-tab="today">
+    <div class="workspace-grid">
+      <!-- LEFT COLUMN: Daily Command Center + Active Date Checklist -->
+      <section class="checklist-column" data-tab-panel="today" aria-labelledby="selected-date-heading">
+        <!-- Daily Progress Card -->
+        <div class="card daily-tracker-card" data-testid="card-daily-tracker">
+          <div class="daily-tracker-top">
+            <div class="daily-date-meta">
+              <div class="date-nav-row">
+                <button
+                  type="button"
+                  class="icon-btn-sm"
+                  id="btn-prev-day"
+                  data-testid="button-prev-day"
+                  aria-label="Previous day"
+                >
+                  <i data-lucide="chevron-left" class="icon-sm" aria-hidden="true"></i>
+                </button>
+                <span class="date-pill" id="selected-date-badge" data-testid="status-selected-badge">TODAY</span>
+                <button
+                  type="button"
+                  class="icon-btn-sm"
+                  id="btn-next-day"
+                  data-testid="button-next-day"
+                  aria-label="Next day"
+                >
+                  <i data-lucide="chevron-right" class="icon-sm" aria-hidden="true"></i>
+                </button>
+                <button
+                  type="button"
+                  class="btn-link"
+                  id="btn-jump-today"
+                  data-testid="button-jump-today"
+                  hidden
+                >
+                  Back to Today
+                </button>
+              </div>
+              <h2 id="selected-date-heading" class="selected-date-title" data-testid="text-selected-date">
+                Today
+              </h2>
+              <p class="motivation-copy" id="motivation-message" data-testid="text-motivation">
+                Lock in the first win and build momentum.
+              </p>
+            </div>
+
+            <!-- Precision Progress Ring -->
+            <div class="progress-ring-wrap" aria-label="Daily completion progress">
+              <svg class="progress-ring" width="104" height="104" viewBox="0 0 104 104">
+                <circle class="progress-ring-track" cx="52" cy="52" r="43" />
+                <circle
+                  class="progress-ring-fill"
+                  id="daily-ring-circle"
+                  cx="52"
+                  cy="52"
+                  r="43"
+                  stroke-dasharray="270.18"
+                  stroke-dashoffset="270.18"
+                />
+              </svg>
+              <div class="progress-ring-center">
+                <span class="progress-pct" id="daily-pct-text" data-testid="text-daily-pct">0%</span>
+                <span class="progress-fraction" id="daily-fraction-text" data-testid="text-daily-fraction">0/0</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="daily-progress-bar-wrap" aria-hidden="true">
+            <div class="daily-progress-bar-fill" id="daily-bar-fill" style="width: 0%"></div>
+          </div>
+
+          <!-- 7-Day Interactive Momentum Strip -->
+          <div class="week-strip-wrap">
+            <div class="week-strip-header">
+              <span class="micro-label">7-DAY MOMENTUM</span>
+              <span class="micro-value" id="week-avg-label">0% avg</span>
+            </div>
+            <div class="week-strip" id="week-momentum-strip" data-testid="strip-week-momentum" role="group" aria-label="Last 7 days quick switcher">
+              <!-- Rendered by app.js -->
+            </div>
+          </div>
+
+          <div class="daily-stats-strip">
+            <div class="mini-stat">
+              <span class="mini-stat-label">EXECUTED</span>
+              <strong class="mini-stat-val text-emerald" id="stat-day-done" data-testid="text-day-done">0</strong>
+            </div>
+            <div class="mini-stat">
+              <span class="mini-stat-label">REMAINING</span>
+              <strong class="mini-stat-val" id="stat-day-left" data-testid="text-day-left">0</strong>
+            </div>
+            <div class="mini-stat">
+              <span class="mini-stat-label">BEST STREAK</span>
+              <strong class="mini-stat-val text-amber" id="stat-best-streak" data-testid="text-best-streak">0d</strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- Quick Add Custom Habit / Task -->
+        <form class="card add-task-card" id="add-task-form" data-testid="form-add-task" novalidate>
+          <div class="add-task-row">
+            <label for="input-task-title" class="sr-only">New checklist item</label>
+            <input
+              type="text"
+              id="input-task-title"
+              data-testid="input-task-title"
+              class="task-input"
+              placeholder="Add custom habit or task (e.g., Gym, Cold Shower, Lab Practice)..."
+              maxlength="80"
+              autocomplete="off"
+              required
+            />
+            <button type="submit" class="btn-primary" data-testid="button-add-task">
+              <i data-lucide="plus" class="icon-sm" aria-hidden="true"></i>
+              <span>Add</span>
+            </button>
+          </div>
+
+          <div class="add-task-options">
+            <div class="option-group">
+              <label for="select-task-category" class="option-label">Category</label>
+              <select id="select-task-category" data-testid="select-task-category" class="option-select">
+                <option value="fitness">Gym & Health</option>
+                <option value="focus">Deep Work & Study</option>
+                <option value="routine">Discipline & Routine</option>
+                <option value="personal">Personal</option>
+              </select>
+            </div>
+
+            <div class="option-group">
+              <label for="select-task-scope" class="option-label">Schedule</label>
+              <select id="select-task-scope" data-testid="select-task-scope" class="option-select">
+                <option value="daily">Every day (Daily habit)</option>
+                <option value="once">Selected date only</option>
+              </select>
+            </div>
+          </div>
+          <p class="form-error" id="add-task-error" role="alert" hidden></p>
+        </form>
+
+        <!-- Checklist Header + Filters + List -->
+        <div class="card checklist-card">
+          <div class="checklist-toolbar">
+            <h3 class="section-heading">Execution Checklist</h3>
+            <div class="filter-tabs" role="tablist" aria-label="Filter checklist items">
+              <button type="button" class="filter-tab active" data-filter="all" data-testid="filter-all" role="tab" aria-selected="true">All</button>
+              <button type="button" class="filter-tab" data-filter="remaining" data-testid="filter-remaining" role="tab" aria-selected="false">Open</button>
+              <button type="button" class="filter-tab" data-filter="completed" data-testid="filter-completed" role="tab" aria-selected="false">Done</button>
+            </div>
+          </div>
+
+          <ul class="checklist-list" id="checklist-items" data-testid="list-checklist" role="list">
+            <!-- Rendered by app.js -->
+          </ul>
+
+          <div class="empty-state" id="checklist-empty" hidden>
+            <div class="empty-state-icon">
+              <i data-lucide="shield-check" class="icon-lg" aria-hidden="true"></i>
+            </div>
+            <h4 id="empty-state-title">No items here</h4>
+            <p id="empty-state-desc">Add a daily habit or task above to start tracking this day.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT COLUMN: Interactive Calendar + Monthly Tracker -->
+      <aside class="tracker-column" aria-label="Calendar and Monthly Progress">
+        <!-- Interactive Monthly Calendar -->
+        <section class="card calendar-card" data-tab-panel="calendar" aria-labelledby="calendar-month-heading" data-testid="card-calendar">
+          <div class="calendar-header">
+            <h2 id="calendar-month-heading" class="section-heading" data-testid="text-calendar-month">
+              Month Year
+            </h2>
+            <div class="calendar-nav">
+              <button
+                type="button"
+                class="icon-btn-sm"
+                id="btn-prev-month"
+                data-testid="button-prev-month"
+                aria-label="Previous month"
+              >
+                <i data-lucide="chevron-left" class="icon-sm" aria-hidden="true"></i>
+              </button>
+              <button
+                type="button"
+                class="btn-ghost-sm"
+                id="btn-calendar-today"
+                data-testid="button-calendar-today"
+              >
+                Today
+              </button>
+              <button
+                type="button"
+                class="icon-btn-sm"
+                id="btn-next-month"
+                data-testid="button-next-month"
+                aria-label="Next month"
+              >
+                <i data-lucide="chevron-right" class="icon-sm" aria-hidden="true"></i>
+              </button>
+            </div>
+          </div>
+
+          <div class="calendar-weekdays" aria-hidden="true">
+            <span>SUN</span>
+            <span>MON</span>
+            <span>TUE</span>
+            <span>WED</span>
+            <span>THU</span>
+            <span>FRI</span>
+            <span>SAT</span>
+          </div>
+
+          <div class="calendar-grid" id="calendar-grid" data-testid="grid-calendar" role="grid" aria-label="Monthly habit calendar">
+            <!-- Rendered by app.js -->
+          </div>
+
+          <div class="calendar-footer-row">
+            <span class="calendar-hint">Tap any date to inspect or edit its checklist</span>
+            <div class="calendar-legend" aria-label="Completion legend">
+              <span class="legend-item"><span class="legend-dot level-0"></span>0%</span>
+              <span class="legend-item"><span class="legend-dot level-1"></span>&lt;50%</span>
+              <span class="legend-item"><span class="legend-dot level-2"></span>50%+</span>
+              <span class="legend-item"><span class="legend-dot level-3"></span>100%</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Monthly Tracker Card -->
+        <section class="card monthly-tracker-card" data-tab-panel="stats" aria-labelledby="monthly-tracker-heading" data-testid="card-monthly-tracker">
+          <div class="monthly-header">
+            <h2 id="monthly-tracker-heading" class="section-heading">Monthly Tracker</h2>
+            <span class="month-scope-label" id="monthly-scope-label" data-testid="text-monthly-scope">This Month</span>
+          </div>
+
+          <div class="monthly-kpi-grid">
+            <div class="kpi-box">
+              <span class="kpi-label">AVG RATE</span>
+              <strong class="kpi-value" id="month-avg-pct" data-testid="text-month-avg">0%</strong>
+            </div>
+            <div class="kpi-box">
+              <span class="kpi-label">100% DAYS</span>
+              <strong class="kpi-value text-amber" id="month-perfect-days" data-testid="text-month-perfect">0</strong>
+            </div>
+            <div class="kpi-box">
+              <span class="kpi-label">CHECK-INS</span>
+              <strong class="kpi-value text-emerald" id="month-total-done" data-testid="text-month-total">0</strong>
+            </div>
+          </div>
+
+          <div class="habit-breakdown-wrap">
+            <div class="habit-breakdown-top">
+              <h3 class="sub-heading">Monthly Habit Consistency</h3>
+              <span class="micro-label">DAYS LOGGED</span>
+            </div>
+            <ul class="habit-breakdown-list" id="monthly-habit-bars" data-testid="list-monthly-habits" role="list">
+              <!-- Rendered by app.js -->
+            </ul>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <!-- Mobile App Bottom Navigation Dock -->
+  <nav class="mobile-dock" aria-label="App navigation" data-testid="nav-mobile-dock">
+    <button type="button" class="dock-btn active" data-mobile-nav="today" data-testid="nav-tab-today" aria-current="page">
+      <i data-lucide="check-square" class="icon-md" aria-hidden="true"></i>
+      <span>Today</span>
+    </button>
+    <button type="button" class="dock-btn" data-mobile-nav="calendar" data-testid="nav-tab-calendar">
+      <i data-lucide="calendar-days" class="icon-md" aria-hidden="true"></i>
+      <span>Calendar</span>
+    </button>
+    <button type="button" class="dock-btn" data-mobile-nav="stats" data-testid="nav-tab-stats">
+      <i data-lucide="bar-chart-3" class="icon-md" aria-hidden="true"></i>
+      <span>Monthly</span>
+    </button>
+  </nav>
+
+  <!-- Data, Install & Backup Modal -->
+  <div class="modal-backdrop" id="data-modal" role="dialog" aria-modal="true" aria-labelledby="data-modal-title" hidden>
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h2 id="data-modal-title" class="section-heading">App & Data Controls</h2>
+        <button type="button" class="icon-btn-sm" id="btn-close-modal" data-testid="button-close-modal" aria-label="Close dialog">
+          <i data-lucide="x" class="icon-sm" aria-hidden="true"></i>
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <div class="install-callout">
+          <div class="install-callout-head">
+            <i data-lucide="smartphone" class="icon-sm text-amber" aria-hidden="true"></i>
+            <strong>Use as a Phone or Desktop App</strong>
+          </div>
+          <p class="modal-desc-sm">
+            On iPhone or Android, open this link in Safari or Chrome and tap Share &rarr; Add to Home Screen for a full-screen app experience.
+          </p>
+          <button type="button" class="btn-primary btn-sm-full" id="btn-install-pwa" hidden>
+            <i data-lucide="download" class="icon-sm" aria-hidden="true"></i>
+            <span>Install Daily Stride App</span>
+          </button>
+        </div>
+
+        <div class="modal-actions-stack">
+          <button type="button" class="btn-secondary" id="btn-export-json" data-testid="button-export-json">
+            <i data-lucide="download" class="icon-sm" aria-hidden="true"></i>
+            <span>Export JSON</span>
+          </button>
+
+          <label class="btn-secondary file-upload-btn" for="input-import-json" data-testid="button-import-json">
+            <i data-lucide="upload" class="icon-sm" aria-hidden="true"></i>
+            <span>Import JSON</span>
+            <input type="file" id="input-import-json" accept="application/json" class="sr-only" />
+          </label>
+        </div>
+
+        <hr class="modal-divider" />
+
+        <div class="danger-zone">
+          <div>
+            <h3 class="sub-heading">Start Fresh</h3>
+            <p class="modal-desc-sm">Clear sample history and keep your daily habits ready for today.</p>
+          </div>
+          <div id="reset-controls">
+            <button type="button" class="btn-danger-outline" id="btn-reset-prompt" data-testid="button-reset-prompt">
+              Reset History
+            </button>
+            <div class="confirm-inline" id="reset-confirm-bar" hidden>
+              <span>Clear all check-ins?</span>
+              <button type="button" class="btn-danger" id="btn-reset-confirm" data-testid="button-reset-confirm">Yes, clear</button>
+              <button type="button" class="btn-ghost-sm" id="btn-reset-cancel" data-testid="button-reset-cancel">Cancel</button>
+            </div>
+          </div>
+        </div>
+
+        <p class="modal-feedback" id="modal-feedback" role="status" aria-live="polite"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Live feedback toast -->
+  <div class="toast-region" aria-live="polite" aria-atomic="true">
+    <div class="toast" id="app-toast" hidden></div>
+  </div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
