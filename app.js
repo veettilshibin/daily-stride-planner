@@ -154,6 +154,7 @@
     return {
       habits: DEFAULT_HABITS.map((h) => ({ ...h })),
       oneOffTasks: {},
+      carryOverTasks: [],
       completions,
     };
   }
@@ -173,6 +174,7 @@
       return {
         habits: parsed.habits,
         oneOffTasks: parsed.oneOffTasks || {},
+        carryOverTasks: Array.isArray(parsed.carryOverTasks) ? parsed.carryOverTasks : [],
         completions: parsed.completions || {},
       };
     } catch {
@@ -187,6 +189,7 @@
   let calendarMonth = new Date().getMonth();
   let activeFilter = 'all';
   let selectedTodoPriority = 'normal';
+  let selectedTodoCarryOver = false;
   let celebratedDates = new Set();
   let deferredInstallPrompt = null;
   let ayahOffset = 0;
@@ -195,10 +198,27 @@
     storage.set(STORAGE_KEY, JSON.stringify(state));
   }
 
+  function getTodosForDate(dateKey) {
+    const singleDay = (state.oneOffTasks[dateKey] || []).map((t) => ({
+      ...t,
+      scope: 'once',
+      carryOver: false,
+    }));
+    const carried = (state.carryOverTasks || [])
+      .filter((t) => t.createdDate <= dateKey && (!t.completedDate || t.completedDate === dateKey))
+      .map((t) => ({
+        ...t,
+        scope: 'carryover',
+        carryOver: true,
+        isCarriedFromPast: dateKey > t.createdDate,
+      }));
+    return [...singleDay, ...carried];
+  }
+
   function getItemsForDate(dateKey) {
     const recurring = state.habits.map((h) => ({ ...h, scope: 'daily' }));
-    const specific = (state.oneOffTasks[dateKey] || []).map((t) => ({ ...t, scope: 'once' }));
-    return [...recurring, ...specific];
+    const todos = getTodosForDate(dateKey);
+    return [...recurring, ...todos];
   }
 
   function getCompletedSet(dateKey) {
@@ -456,23 +476,30 @@
     renderWeekStrip();
   }
 
+  function updateTodoHint() {
+    const hintEl = document.getElementById('todo-target-date-hint');
+    if (!hintEl) return;
+    const label = selectedDateKey === todayKey ? 'Today' : selectedDateKey;
+    hintEl.textContent = selectedTodoCarryOver
+      ? `Starts ${label} — carries over to future days until completed`
+      : `Saved to ${label} only (will not carry over)`;
+  }
+
   function renderTodos() {
     const listEl = document.getElementById('todo-items');
     const emptyEl = document.getElementById('todo-empty');
     const subcopyEl = document.getElementById('todo-date-subcopy');
     const countPill = document.getElementById('todo-count-pill');
-    const hintEl = document.getElementById('todo-target-date-hint');
 
-    const todos = (state.oneOffTasks[selectedDateKey] || []).map((t) => ({ ...t, scope: 'once' }));
+    const todos = getTodosForDate(selectedDateKey);
     const doneSet = getCompletedSet(selectedDateKey);
     const doneCount = todos.filter((t) => doneSet.has(t.id)).length;
 
     subcopyEl.textContent =
       selectedDateKey === todayKey
-        ? 'One-time tasks planned for today'
+        ? 'Tasks planned for today'
         : `Tasks logged for ${formatLongDate(selectedDateKey)}`;
-    hintEl.textContent =
-      selectedDateKey === todayKey ? 'Saved to Today' : `Saved to ${selectedDateKey}`;
+    updateTodoHint();
     countPill.textContent = `${doneCount}/${todos.length}`;
 
     listEl.innerHTML = '';
@@ -484,7 +511,6 @@
 
     emptyEl.hidden = true;
 
-    // Show high-priority incomplete items first, then normal, then completed
     const sorted = [...todos].sort((a, b) => {
       const aDone = doneSet.has(a.id) ? 1 : 0;
       const bDone = doneSet.has(b.id) ? 1 : 0;
@@ -525,8 +551,22 @@
       const isHigh = item.priority === 'high';
       prioBadge.className = isHigh ? 'priority-badge-high' : 'priority-badge-normal';
       prioBadge.textContent = isHigh ? 'High Priority' : 'To-Do';
-
       meta.append(prioBadge);
+
+      if (item.carryOver) {
+        const carryBadge = document.createElement('span');
+        carryBadge.className = 'carryover-badge';
+        carryBadge.textContent = item.isCarriedFromPast
+          ? `Carried over from ${item.createdDate}`
+          : 'Carries over';
+        meta.append(carryBadge);
+      } else {
+        const onceTag = document.createElement('span');
+        onceTag.className = 'scope-tag';
+        onceTag.textContent = 'This day only';
+        meta.append(onceTag);
+      }
+
       body.append(title, meta);
 
       const delBtn = document.createElement('button');
@@ -792,6 +832,13 @@
       current.add(itemId);
     }
     state.completions[selectedDateKey] = Array.from(current);
+
+    // Track completion date for carry-over tasks so they stop carrying over once done
+    const carryTask = (state.carryOverTasks || []).find((t) => t.id === itemId);
+    if (carryTask) {
+      carryTask.completedDate = wasDone ? null : selectedDateKey;
+    }
+
     saveState();
 
     const { pct, total } = getDayProgress(selectedDateKey);
@@ -804,15 +851,30 @@
     }
   }
 
-  function addCustomTodo(title, priority) {
+  function addCustomTodo(title, priority, carryOver) {
     const id = `todo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    if (!state.oneOffTasks[selectedDateKey]) {
-      state.oneOffTasks[selectedDateKey] = [];
+    if (carryOver) {
+      if (!Array.isArray(state.carryOverTasks)) state.carryOverTasks = [];
+      state.carryOverTasks.push({
+        id,
+        title,
+        priority,
+        createdDate: selectedDateKey,
+        completedDate: null,
+      });
+    } else {
+      if (!state.oneOffTasks[selectedDateKey]) {
+        state.oneOffTasks[selectedDateKey] = [];
+      }
+      state.oneOffTasks[selectedDateKey].push({ id, title, priority });
     }
-    state.oneOffTasks[selectedDateKey].push({ id, title, priority });
     saveState();
     renderAll();
-    showToast(`Added to-do: ${title}`);
+    showToast(
+      carryOver
+        ? `Added to-do (carries over until done): ${title}`
+        : `Added to-do for this day only: ${title}`,
+    );
   }
 
   function addDailyHabit(title, category) {
@@ -826,6 +888,8 @@
   function deleteItem(item) {
     if (item.scope === 'daily') {
       state.habits = state.habits.filter((h) => h.id !== item.id);
+    } else if (item.scope === 'carryover') {
+      state.carryOverTasks = (state.carryOverTasks || []).filter((t) => t.id !== item.id);
     } else {
       const list = state.oneOffTasks[selectedDateKey] || [];
       state.oneOffTasks[selectedDateKey] = list.filter((t) => t.id !== item.id);
@@ -847,14 +911,26 @@
     const todoInput = document.getElementById('input-todo-title');
     const todoError = document.getElementById('add-todo-error');
 
-    document.querySelectorAll('.priority-chip').forEach((chip) => {
+    document.querySelectorAll('[data-priority]').forEach((chip) => {
       chip.addEventListener('click', () => {
         selectedTodoPriority = chip.dataset.priority;
-        document.querySelectorAll('.priority-chip').forEach((c) => {
+        document.querySelectorAll('[data-priority]').forEach((c) => {
           const active = c === chip;
           c.classList.toggle('active', active);
           c.setAttribute('aria-pressed', String(active));
         });
+      });
+    });
+
+    document.querySelectorAll('[data-carryover]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        selectedTodoCarryOver = chip.dataset.carryover === 'true';
+        document.querySelectorAll('[data-carryover]').forEach((c) => {
+          const active = c === chip;
+          c.classList.toggle('active', active);
+          c.setAttribute('aria-pressed', String(active));
+        });
+        updateTodoHint();
       });
     });
 
@@ -868,7 +944,7 @@
         return;
       }
       todoError.hidden = true;
-      addCustomTodo(cleaned, selectedTodoPriority);
+      addCustomTodo(cleaned, selectedTodoPriority, selectedTodoCarryOver);
       todoInput.value = '';
       todoInput.focus();
     });
@@ -1049,6 +1125,7 @@
           state = {
             habits: parsed.habits,
             oneOffTasks: parsed.oneOffTasks || {},
+            carryOverTasks: Array.isArray(parsed.carryOverTasks) ? parsed.carryOverTasks : [],
             completions: parsed.completions || {},
           };
           saveState();
@@ -1075,6 +1152,7 @@
       state = {
         habits: DEFAULT_HABITS.map((h) => ({ ...h })),
         oneOffTasks: {},
+        carryOverTasks: [],
         completions: {},
       };
       celebratedDates.clear();

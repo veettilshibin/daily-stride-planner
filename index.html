@@ -239,8 +239,14 @@
                 <button type="button" class="priority-chip active" data-priority="normal" data-testid="priority-normal" aria-pressed="true">Normal</button>
                 <button type="button" class="priority-chip" data-priority="high" data-testid="priority-high" aria-pressed="false">High</button>
               </div>
-              <span class="micro-hint" id="todo-target-date-hint">Saved to selected date</span>
+
+              <div class="priority-group" role="group" aria-label="Carry over to future days">
+                <span class="option-label">Carry over?</span>
+                <button type="button" class="priority-chip active" data-carryover="false" data-testid="carryover-no" aria-pressed="true">This day only</button>
+                <button type="button" class="priority-chip" data-carryover="true" data-testid="carryover-yes" aria-pressed="false">Future days</button>
+              </div>
             </div>
+            <p class="micro-hint" id="todo-target-date-hint">Saved to Today only (won't carry over)</p>
             <p class="form-error" id="add-todo-error" role="alert" hidden></p>
           </form>
 
